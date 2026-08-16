@@ -65,14 +65,14 @@ quant-factor-weekly/
 ## 运行
 
 ```powershell
-cd "C:\Users\lam wan\Documents\ChatGPT\个人网站及简历\quant-factor-weekly"
-& "C:\Users\lam wan\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe" run_weekly.py
+cd quant-factor-weekly
+python run_weekly.py
 ```
 
 基本面快照需要 `yfinance`：
 
 ```powershell
-& "C:\Users\lam wan\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe" -m pip install yfinance
+python -m pip install yfinance
 ```
 
 结果写入 `reports/`，HTML 可直接用浏览器打开，JSON 是本次运行的摘要。
