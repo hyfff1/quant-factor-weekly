@@ -2,6 +2,22 @@
 
 一个基于金融逻辑的周度量化研究流水线：下载美股价格数据，计算一组经典因子，统计横截面 IC / IR，构建每周再平衡的多头组合，回测并与 VOO 对比，最后生成一份自包含 HTML 报告。
 
+![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
+![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey)
+![Use](https://img.shields.io/badge/Use-Research%20Only-orange)
+
+## Overview (English)
+
+A weekly automated US-equity factor research pipeline. It downloads adjusted daily prices from Yahoo Finance, computes a set of financially motivated factors, measures cross-sectional IC / IR, builds a weekly-rebalanced long-only portfolio, backtests it against VOO, and produces a self-contained HTML report.
+
+Key features:
+
+- Factor selection driven by economic logic rather than data mining.
+- Robustness checks: walk-forward out-of-sample validation, rolling IC stability, factor correlation, cost sensitivity, data quality, and multiple-testing correction.
+- Rolling factor selection that uses only trailing positive-IC factors, lagged to avoid lookahead.
+- Optional SMTP email delivery.
+- Research use only; not investment advice.
+
 ## 目录结构
 
 ```text
