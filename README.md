@@ -1,123 +1,106 @@
-# 美股因子周报流水线
+# quant-factor-weekly
 
-一个基于金融逻辑的周度量化研究流水线：下载美股价格数据，计算一组经典因子，统计横截面 IC / IR，构建每周再平衡的多头组合，回测并与 VOO 对比，最后生成一份自包含 HTML 报告。
+Weekly factor research on 63 large US stocks. The program downloads five years of daily prices, scores every stock on five price factors, backtests an equal-weight portfolio of the top 15 against VOO (an S&P 500 fund), and writes one HTML report.
 
-![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
-![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey)
-![Use](https://img.shields.io/badge/Use-Research%20Only-orange)
+[See a full report](https://hyfff1.github.io/report/index.html) (in Chinese) · [中文说明](#中文说明)
 
-## Overview (English)
+## Results of one run
 
-A weekly automated US-equity factor research pipeline. It downloads adjusted daily prices from Yahoo Finance, computes a set of financially motivated factors, measures cross-sectional IC / IR, builds a weekly-rebalanced long-only portfolio, backtests it against VOO, and produces a self-contained HTML report.
+From the run of 29 November 2026, after costs:
 
-Key features:
+![Growth of $1 in the factor portfolio and in VOO, November 2022 to November 2026](docs/backtest-2026-11-29.svg)
 
-- Factor selection driven by economic logic rather than data mining.
-- Robustness checks: walk-forward out-of-sample validation, rolling IC stability, factor correlation, cost sensitivity, data quality, and multiple-testing correction.
-- Rolling factor selection that uses only trailing positive-IC factors, lagged to avoid lookahead.
-- Optional SMTP email delivery.
-- Research use only; not investment advice.
+| Period | Portfolio, per year | VOO, per year | Max drawdown | Sharpe ratio |
+| --- | --- | --- | --- | --- |
+| Full sample, 29 Nov 2022 to 10 Nov 2026 | 18.62% | 19.25% | -17.65% | 1.17 |
+| Held-out part, from 21 Apr 2025 | 33.39% | 27.53% | -8.66% | 2.03 |
 
-## 目录结构
+The portfolio fell slightly short of VOO over the full sample and beat it in the held-out part. That part is only 19 months long, which is too short to prove an edge.
 
-```text
-quant-factor-weekly/
-  config.py        股票池、因子、成本、报告目录等配置
-  data.py          用标准库下载 Yahoo Finance 复权日线
-  factors.py       因子计算与 IC / IR 统计
-  backtest.py      周度再平衡回测与基准对比
-  validation.py    样本外、稳定性、相关性、成本敏感性与数据质量检查
-  fundamentals.py  当前基本面快照（仅展示，不用于历史回测）
-  report.py        生成 HTML 报告
-  send_email.py    可选 SMTP 邮件投递
-  run_weekly.py    一次完整周度运行入口
-  reports/         每期 HTML 报告与 JSON 摘要
-```
+**Factor statistics (IC, t-statistics, rolling selection):** being recalculated after a fix, and added here once they are ready.
 
-## 当前因子
+## How it works
 
-第一版只使用价格数据，每个因子都对应一个可解释的金融逻辑：
+1. **Prices:** adjusted daily closes from Yahoo Finance.
+2. **Factors:** 12-1 and 3-1 month momentum, 60-day volatility (lower is better), distance from the 52-week high, and distance from the 50-day average.
+3. **Portfolio:** each factor is standardised across stocks on the day, the five are averaged with equal weight, and the top 15 are held for five trading days.
+4. **Checks:** a held-out period, factor correlation, trading costs from 0 to 20 bps, and data quality.
 
-- 12-1 月动量：过去 12 个月收益，剔除最近 1 个月。
-- 3-1 月动量：较短期的动量。
-- 60 日波动率（反向）：低波动股票得分更高。
-- 52 周高点接近度：价格越接近一年高点得分越高。
-- 50 日均线偏离：趋势因子。
+**What "held-out" means here:** the last 40% of dates, reported on their own. The factor list, directions and weights are fixed in `config.py`, and nothing is fitted on the first 60%. That list dates from August 2026, when most of the held-out period had already happened, so this tests stability and is not a true forecast.
 
-组合把每个因子在截面上标准化后等权相加，选取得分最高的前 15 只股票等权持有，每周再平衡，单边交易成本按 10 bps 估算。
+## Install and run
 
-## 因子怎么选
+Python 3.10 or later, with internet access to Yahoo Finance.
 
-不是看哪个因子回测收益高，而是先看金融逻辑，再单独验证，最后才组合：
-
-1. 经济逻辑优先：只纳入价值、质量、动量、低波动这类有风险或行为解释的因子。
-2. 单因子先看 IC / IR：平均 IC 为正、t 值足够、IC 胜率稳定，比收益更可靠。
-3. 看稳定性：滚动 52 周 IC 不能只靠某一段行情，符号不能经常翻。
-4. 看冗余：相关性过高的因子只保留一个有逻辑代表性的。
-5. 最后才看组合回测，并强制做样本外和成本敏感性。
-
-## 安全与准确检查
-
-每次运行会额外输出：
-
-- 样本外 walk-forward：把数据切成训练段和测试段，只在测试段算收益。
-- 滚动 52 周 IC：检查因子是不是只在一段时间有效。
-- 因子相关性：提示重复暴露。
-- 成本敏感性：在 0、5、10、20 bps 下分别回测。
-- 数据质量：标的数量、历史长度、异常短历史标的。
-- 多重检验：对因子 t 值做 Bonferroni 校正。
-
-基本面快照（PE、PB、ROE、净利率、负债率）只在“当前持仓”里展示，不参与历史回测，因为免费数据没有时间点，直接回测会前视偏差。
-
-## 滚动选因子
-
-报告会同时给出两套结果：
-
-- 固定因子：五个因子始终等权，方向固定。
-- 滚动选因子：每个再平衡日只使用过去 52 周 IC 为正的因子，并滞后一个再平衡周期决策，避免未来信息泄漏。
-
-报告里展示每个因子被选中的频率，用来判断哪些因子持续有效、哪些只是偶尔出现。
-
-## 运行
-
-```powershell
+```bash
+git clone https://github.com/hyfff1/quant-factor-weekly.git
 cd quant-factor-weekly
+python -m pip install -r requirements.txt
 python run_weekly.py
 ```
 
-基本面快照需要 `yfinance`：
+The HTML report and a JSON summary go to `reports/`. To have the report emailed, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `TO_EMAIL` as environment variables first.
 
-```powershell
-python -m pip install yfinance
-```
+## Files
 
-结果写入 `reports/`，HTML 可直接用浏览器打开，JSON 是本次运行的摘要。
+| File | What it does |
+| --- | --- |
+| `config.py` | Stock list, factors, costs and holding period |
+| `data.py`, `fundamentals.py` | Price download; current valuation figures, shown in the report only |
+| `factors.py` | Factor values and IC |
+| `backtest.py`, `rolling_select.py` | Fixed-factor backtest; a version that picks factors from past IC |
+| `validation.py` | Held-out period and the other checks |
+| `report.py`, `send_email.py` | HTML report and optional email |
+| `run_weekly.py` | Runs everything once |
 
-## 每周自动运行
+## Limits
 
-已经注册了 Windows 计划任务 `QuantFactorWeekly`，每周一 09:00 运行。机器在那个时间需要处于开机且已登录状态。
+- **Survivorship bias:** the 63 stocks are today's large companies, picked by hand. That flatters past returns.
+- **Timing:** scores and trades use the same closing price, which is not possible in practice.
+- **Costs:** 10 bps for each stock replaced, covering the sale and the purchase together.
+- **Data:** Yahoo's free prices can have gaps or be revised later.
+- **Scope:** price factors only. No value or quality factors in the backtest.
 
-```powershell
-Get-ScheduledTask -TaskName QuantFactorWeekly
-Start-ScheduledTask -TaskName QuantFactorWeekly
-```
+For research only. It places no orders and is not investment advice.
 
-## 邮件投递
+---
 
-默认只把报告保存到本地。要自动发送到邮箱，先配置以下环境变量，然后重新运行：
+## 中文说明
 
-```powershell
-$env:SMTP_HOST = "smtp.gmail.com"
-$env:SMTP_PORT = "465"
-$env:SMTP_USER = "your_account@gmail.com"
-$env:SMTP_PASS = "your_app_password"
-$env:TO_EMAIL = "recipient@example.com"
-```
+每周跑一次的美股因子研究程序。它下载 63 只美国大盘股五年的日线价格，按五个价格因子给每只股票打分，等权持有得分最高的 15 只，和 VOO（标普 500 基金）比较，最后生成一份 HTML 报告。[看一份完整报告](https://hyfff1.github.io/report/index.html)
 
-## 重要限制
+### 一次运行的结果
 
-- 这是研究用途，不是投资建议，也不自动下单。
-- 回测结果全部是样本内数字，不能代表未来表现。
-- 当前只用价格因子，尚未加入价值、质量、盈利等基本面因子。
-- 当前股票池是手工挑选的流动大盘股，未做完整的退市股和幸存者偏差校正。
-- 免费行情源可能有缺失或延迟，正式使用前应换成更可靠的数据源。
+数字来自 2026 年 11 月 29 日的运行，已扣交易成本，走势见上面的图。
+
+| 区间 | 组合年化 | VOO 年化 | 最大回撤 | 夏普比率 |
+| --- | --- | --- | --- | --- |
+| 全样本，2022-11-29 至 2026-11-10 | 18.62% | 19.25% | -17.65% | 1.17 |
+| 留出的后段，从 2025-04-21 起 | 33.39% | 27.53% | -8.66% | 2.03 |
+
+全样本略微跑输 VOO，后段跑赢。后段只有 19 个月，还不足以证明策略有优势。
+
+**因子统计（IC、t 值、滚动选因子）：** 程序修正后正在重算，算好再补上。
+
+### 做法
+
+1. **价格：** Yahoo Finance 的复权日收盘价。
+2. **因子：** 12-1 月动量、3-1 月动量、60 日波动率（越低越好）、离 52 周高点的距离、离 50 日均线的距离。
+3. **组合：** 当天把每个因子在股票之间标准化，五个等权平均，持有前 15 只，五个交易日后再换。
+4. **检查：** 留出后段、因子相关性、0 到 20 个基点的交易成本、数据质量。
+
+**“留出的后段”是什么：** 最后 40% 的日期单独计算。因子、方向和权重都写死在 `config.py`，没有用前 60% 的数据拟合任何东西。这份因子清单写于 2026 年 8 月，当时后段大部分已经发生，所以它检验的是稳定性，不是真正的预测。
+
+### 安装和运行
+
+需要 Python 3.10 或以上，并能访问 Yahoo Finance。命令见上面的 Install and run。报告和 JSON 摘要写到 `reports/`。想自动发邮件，先设好 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASS`、`TO_EMAIL` 这几个环境变量。
+
+### 局限
+
+- **幸存者偏差：** 63 只股票是现在的大公司，手工挑选，会把过去的收益抬高。
+- **时点：** 打分和成交用同一个收盘价，实际做不到。
+- **成本：** 每换一只股票扣 10 个基点，买卖合计。
+- **数据：** Yahoo 的免费价格可能有缺失，也可能事后修改。
+- **范围：** 回测只用价格因子，没有价值和质量因子。
+
+仅供研究，不会自动下单，也不构成投资建议。
