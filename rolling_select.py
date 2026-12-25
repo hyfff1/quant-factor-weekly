@@ -3,14 +3,17 @@
 
 Every rebalance date we choose factors using only trailing IC that was fully
 realised before that date.  The selection decision lags the IC series by one
-rebalance period, so no future information leaks into the backtest.
+rebalance period, so no future information leaks into the backtest.  The IC is
+already turned to each factor's intended direction, so "positive" means that
+the factor worked the way the composite uses it.
 """
 
 import numpy as np
 import pandas as pd
 
 from config import COST_PER_SIDE, FACTORS, REBALANCE_TRADING_DAYS, TOP_N
-from factors import weekly_ic_series
+from backtest import traded_fraction
+from factors import daily_ic_series
 
 
 def _zscore(series: pd.Series) -> pd.Series:
@@ -34,7 +37,7 @@ def backtest_rolling(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
     factor_cols = [f["name"] for f in FACTORS]
     all_dates = sorted(factor_df["date"].unique())
     date_pos = {d: i for i, d in enumerate(all_dates)}
-    ic_series = {c: weekly_ic_series(factor_df, c) for c in factor_cols}
+    ic_series = {c: daily_ic_series(factor_df, c) for c in factor_cols}
 
     rebalance_dates = all_dates[::REBALANCE_TRADING_DAYS]
     holdings = None
@@ -79,9 +82,9 @@ def backtest_rolling(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
             turnover = len(top_set - holdings) / TOP_N
 
         gross = top["fwd_ret_1w"].mean()
-        net = gross - turnover * cost
+        net = gross - traded_fraction(top_set, holdings) * cost
         equity *= 1.0 + net
-        curve.append({"date": dt, "equity": equity, "net_return": net,
+        curve.append({"date": rebalance_dates[i + 1], "equity": equity, "net_return": net,
                       "turnover": turnover})
         holdings = top_set
         selection_log.append({"date": dt, "selected": selected})
@@ -90,7 +93,7 @@ def backtest_rolling(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
         raise RuntimeError("rolling backtest produced no observations")
 
     curve_df = pd.DataFrame(curve)
-    start = curve_df["date"].iloc[0]
+    start = selection_log[0]["date"]
     end = curve_df["date"].iloc[-1]
     bench_ret = _window_return(benchmark_prices["adj_close"], start, end)
     days = max((pd.Timestamp(end) - pd.Timestamp(start)).days, 1)
@@ -99,7 +102,8 @@ def backtest_rolling(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
     weekly = curve_df["net_return"]
     ann_vol = weekly.std(ddof=1) * np.sqrt(52)
     sharpe = ann_return / ann_vol if ann_vol else np.nan
-    max_dd = (curve_df["equity"] / curve_df["equity"].cummax() - 1.0).min()
+    running_max = curve_df["equity"].cummax().clip(lower=1.0)
+    max_dd = (curve_df["equity"] / running_max - 1.0).min()
 
     n = len(selection_log)
     selection_frequency = {
@@ -117,7 +121,8 @@ def backtest_rolling(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
         "beats_benchmark": bool(ann_return > ann_bench) if not np.isnan(ann_bench) else None,
         "n_rebalances": len(curve_df),
         "selection_frequency": selection_frequency,
-        "curve": curve_df[["date", "equity"]].to_dict(orient="records"),
+        "curve": [{"date": start, "equity": 1.0}]
+                 + curve_df[["date", "equity"]].to_dict(orient="records"),
         "benchmark_curve": [
             {"date": str(d), "equity": float(v)}
             for d, v in benchmark_prices["adj_close"][

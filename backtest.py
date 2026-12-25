@@ -28,6 +28,17 @@ def _window_return(prices: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp)
     return prices.loc[mask].iloc[-1] / prices.loc[mask].iloc[0] - 1.0
 
 
+def traded_fraction(new: set, old: set | None) -> float:
+    """Share of the portfolio traded, counting both the sells and the buys.
+
+    COST_PER_SIDE is one-way, so swapping one stock for another pays it twice.
+    The first purchase only buys.
+    """
+    if old is None:
+        return 1.0
+    return 2.0 * len(new - old) / TOP_N
+
+
 def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
              cost_per_side: float | None = None,
              min_date=None, max_date=None) -> dict:
@@ -45,6 +56,8 @@ def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
     equity = 1.0
     curve = []
     holdings_snapshot = None
+    holdings_date = None
+    start = None
 
     for i, dt in enumerate(rebalance_dates):
         if i + 1 >= len(rebalance_dates):
@@ -62,11 +75,16 @@ def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
             turnover = len(added) / TOP_N
 
         gross_return = selected["fwd_ret_1w"].mean()
-        net_return = gross_return - turnover * cost
+        net_return = gross_return - traded_fraction(selected_set, holdings) * cost
         equity *= 1.0 + net_return
-        curve.append({"date": dt, "equity": equity, "net_return": net_return,
+        if start is None:
+            start = dt
+        # The week's return is earned by the next rebalance date, so the equity
+        # belongs to that date.  This keeps the benchmark on the same weeks.
+        curve.append({"date": rebalance_dates[i + 1], "equity": equity, "net_return": net_return,
                       "turnover": turnover})
         holdings = selected_set
+        holdings_date = dt
         holdings_snapshot = selected[["ticker", "composite"]].sort_values(
             "composite", ascending=False
         )
@@ -75,7 +93,6 @@ def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
         raise RuntimeError("backtest produced no observations")
 
     curve_df = pd.DataFrame(curve)
-    start = curve_df["date"].iloc[0]
     end = curve_df["date"].iloc[-1]
 
     bench_idx = benchmark_prices.index
@@ -98,7 +115,7 @@ def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
     ann_vol = weekly_returns.std(ddof=1) * np.sqrt(52)
     sharpe = ann_return / ann_vol if ann_vol else np.nan
 
-    running_max = curve_df["equity"].cummax()
+    running_max = curve_df["equity"].cummax().clip(lower=1.0)
     drawdown = curve_df["equity"] / running_max - 1.0
     max_drawdown = drawdown.min()
 
@@ -119,6 +136,8 @@ def backtest(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
         "beats_benchmark": bool(ann_return > ann_bench) if not np.isnan(ann_bench) else None,
         "n_rebalances": len(curve_df),
         "latest_holdings": latest_holdings,
-        "curve": curve_df[["date", "equity"]].to_dict(orient="records"),
+        "latest_holdings_date": str(holdings_date),
+        "curve": [{"date": start, "equity": 1.0}]
+                 + curve_df[["date", "equity"]].to_dict(orient="records"),
         "benchmark_curve": benchmark_curve,
     }

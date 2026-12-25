@@ -8,8 +8,8 @@ import math
 import numpy as np
 import pandas as pd
 
-from config import FACTORS
-from factors import weekly_ic_series
+from config import FACTORS, REBALANCE_TRADING_DAYS
+from factors import DIRECTION, weekly_ic_series
 from backtest import backtest
 
 
@@ -36,7 +36,10 @@ def data_quality(factor_df: pd.DataFrame, prices: dict) -> dict:
 
 
 def factor_correlation_matrix(factor_df: pd.DataFrame) -> pd.DataFrame:
-    """Average cross-sectional Spearman correlation between factor ranks."""
+    """Average cross-sectional Spearman correlation between factor ranks.
+
+    Factors are turned to their intended direction first, as in the backtest.
+    """
     cols = [f["name"] for f in FACTORS]
     mat = pd.DataFrame(index=cols, columns=cols, dtype=float)
     for a in cols:
@@ -45,14 +48,15 @@ def factor_correlation_matrix(factor_df: pd.DataFrame) -> pd.DataFrame:
                 mat.loc[a, b] = 1.0
                 continue
             corr = factor_df.groupby("date").apply(
-                lambda g: g[a].rank().corr(g[b].rank()), include_groups=False
+                lambda g: (g[a] * DIRECTION[a]).rank().corr((g[b] * DIRECTION[b]).rank()),
+                include_groups=False
             ).dropna()
             mat.loc[a, b] = corr.mean() if len(corr) else np.nan
     return mat
 
 
 def rolling_ic_summary(factor_df: pd.DataFrame, window: int = 52) -> list[dict]:
-    """Report rolling-IC stability for each factor."""
+    """Report rolling-IC stability for each factor; window is in weeks."""
     rows = []
     for f in FACTORS:
         col = f["name"]
@@ -99,13 +103,16 @@ def walk_forward(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
     train_max = dates[split_idx - 1]
     test_min = dates[split_idx]
     test_max = dates[-1]
+    # An IC looks one week ahead.  Stop the training ICs a week early so that
+    # none of them uses a price from the test window.
+    train_ic_max = dates[split_idx - 1 - REBALANCE_TRADING_DAYS]
 
     train_ic = {}
     test_ic = {}
     for f in FACTORS:
         ic = weekly_ic_series(factor_df, f["name"])
-        train_ic[f["name"]] = float(ic[ic.index < train_max].mean()) \
-            if len(ic[ic.index < train_max]) else np.nan
+        train_ic[f["name"]] = float(ic[ic.index <= train_ic_max].mean()) \
+            if len(ic[ic.index <= train_ic_max]) else np.nan
         test_ic[f["name"]] = float(ic[ic.index >= test_min].mean()) \
             if len(ic[ic.index >= test_min]) else np.nan
 
@@ -127,11 +134,14 @@ def walk_forward(factor_df: pd.DataFrame, benchmark_prices: pd.DataFrame,
 
 
 def significance_flags(ic_summary: pd.DataFrame) -> dict[str, bool]:
-    """Bonferroni-style flag for how many factors survive multiple testing."""
+    """Bonferroni-style flag for how many factors survive multiple testing.
+
+    A factor that is significant the WRONG way round does not count as working.
+    """
     n = max(len(ic_summary), 1)
     alpha = 0.05 / n
     flags = {}
     for _, row in ic_summary.iterrows():
         p = _two_sided_p(row["t_stat"])
-        flags[row["factor"]] = bool(p < alpha)
+        flags[row["factor"]] = bool(p < alpha and row["t_stat"] > 0)
     return flags

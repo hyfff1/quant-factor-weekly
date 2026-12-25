@@ -4,7 +4,10 @@
 import numpy as np
 import pandas as pd
 
-from config import FACTORS
+from config import FACTORS, REBALANCE_TRADING_DAYS
+
+
+DIRECTION = {f["name"]: f["direction"] for f in FACTORS}
 
 
 def compute_factor_frame(prices: dict[str, pd.DataFrame]) -> pd.DataFrame:
@@ -39,23 +42,41 @@ def compute_factor_frame(prices: dict[str, pd.DataFrame]) -> pd.DataFrame:
 
 
 def _cross_sectional_rank_ic(group: pd.DataFrame, factor: str) -> float:
-    """Spearman rank IC approximated by Pearson correlation of ranks."""
+    """Spearman rank IC, with the factor turned to its intended direction.
+
+    vol_60 has direction -1, so a positive IC means that LOW volatility stocks
+    earned more, the same way the backtest scores them.
+    """
     if len(group) < 10 or group[factor].nunique() < 3 or group["fwd_ret_1w"].nunique() < 3:
         return np.nan
-    x = group[factor].rank()
+    x = (group[factor] * DIRECTION[factor]).rank()
     y = group["fwd_ret_1w"].rank()
     return x.corr(y)
 
 
-def weekly_ic_series(factor_df: pd.DataFrame, factor: str) -> pd.Series:
-    """Return the cross-sectional rank IC for one factor, indexed by date."""
+def daily_ic_series(factor_df: pd.DataFrame, factor: str) -> pd.Series:
+    """Return the rank IC on every trading day, indexed by date.
+
+    Neighbouring days share four of their five forward-return days, so these
+    values are fine for an average but must not be counted as independent
+    observations.  Use weekly_ic_series for t-stats.
+    """
     return factor_df.groupby("date").apply(
         lambda g: _cross_sectional_rank_ic(g, factor), include_groups=False
     ).dropna()
 
 
+def weekly_ic_series(factor_df: pd.DataFrame, factor: str) -> pd.Series:
+    """Return one rank IC per week, on the same dates the backtest rebalances.
+
+    The forward-return windows do not overlap, so one row is one real week.
+    """
+    dates = sorted(factor_df["date"].unique())[::REBALANCE_TRADING_DAYS]
+    return daily_ic_series(factor_df[factor_df["date"].isin(dates)], factor)
+
+
 def ic_ir_summary(factor_df: pd.DataFrame, min_dates: int = 30) -> pd.DataFrame:
-    """Return factor-level IC / IR statistics over the available sample."""
+    """Return factor-level IC / IR statistics over non-overlapping weeks."""
     factor_cols = [x["name"] for x in FACTORS]
     rows = []
     for factor in factor_cols:

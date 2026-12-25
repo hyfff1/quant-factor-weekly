@@ -120,9 +120,9 @@ def _validation_sections(validation: dict | None, fundamentals: list | None) -> 
     wf = validation.get("walk_forward")
     if wf:
         parts.append(
-            '<div class="card"><h2>样本外验证（Walk-forward）</h2>'
-            '<p class="muted">把数据分成训练段和测试段，只在前一段看因子表现，再用后一段验证，'
-            '避免用全样本结果欺骗自己。</p>'
+            '<div class="card"><h2>样本外验证（按 60/40 切一次）</h2>'
+            '<p class="muted">把数据按时间切成前后两段，规则事先固定，这里只看后一段的结果。'
+            '程序没有从前一段学任何参数，所以这是分段检查，不是滚动训练。</p>'
             '<p class="muted">训练段：' + html.escape(wf["train_start"]) + " 至 " +
             html.escape(wf["train_end"]) + "；测试段：" + html.escape(wf["test_start"]) +
             " 至 " + html.escape(wf["test_end"]) + "</p>"
@@ -159,7 +159,7 @@ def _validation_sections(validation: dict | None, fundamentals: list | None) -> 
             )
         parts.append(
             '<div class="card"><h2>因子稳定性（滚动 52 周 IC）</h2>'
-            '<p class="muted">IC 越稳定、符号越少翻越好。如果某因子只在特定时期有效，'
+            '<p class="muted">每周一个 IC，52 个一组取平均。IC 越稳定、符号越少翻越好。如果某因子只在特定时期有效，'
             '它更可能是在拟合样本。</p>'
             '<table><thead><tr><th>因子</th><th>最新滚动 IC</th><th>最小</th><th>最大</th>'
             '<th>为正占比</th><th>符号变化次数</th></tr></thead><tbody>' +
@@ -170,7 +170,8 @@ def _validation_sections(validation: dict | None, fundamentals: list | None) -> 
     if corr is not None and not corr.empty:
         parts.append(
             '<div class="card"><h2>因子相关性</h2>'
-            '<p class="muted">高相关的因子是重复暴露，应该只保留一个有逻辑代表性的。</p>' +
+            '<p class="muted">因子已按设定方向调整（vol_60 这里代表低波动）。'
+            '高相关的因子是重复暴露，应该只保留一个有逻辑代表性的。</p>' +
             _correlation_table(corr) + "</div>"
         )
 
@@ -211,7 +212,7 @@ def _validation_sections(validation: dict | None, fundamentals: list | None) -> 
         label = "、".join(survived) if survived else "无"
         parts.append(
             '<div class="card"><h2>多重检验提示</h2>'
-            '<p class="muted">对因子 t 值做 Bonferroni 校正后仍显著的因子：' +
+            '<p class="muted">对因子 t 值做 Bonferroni 校正后，按设定方向仍显著的因子：' +
             html.escape(label) + "。挖的因子越多，越容易靠运气显著，所以要校正。</p></div>"
         )
 
@@ -229,7 +230,7 @@ def _validation_sections(validation: dict | None, fundamentals: list | None) -> 
                 "</tr>"
             )
         parts.append(
-            '<div class="card"><h2>当前持仓基本面快照</h2>'
+            '<div class="card"><h2>上述持仓的基本面快照</h2>'
             '<p class="muted">价值与质量指标只用于当前观察，未参与历史回测，'
             '因为免费数据没有时间点，拿今天的 ROE 去排过去会前视偏差。</p>'
             '<table><thead><tr><th>代码</th><th>PE</th><th>PB</th><th>ROE</th>'
@@ -257,7 +258,7 @@ def _rolling_section(results: dict, rolling: dict | None) -> str:
     verdict = "是" if beats is True else ("否" if beats is False else "不可用")
     return (
         '<div class="card"><h2>滚动选因子 vs 固定因子</h2>'
-        '<p class="muted">滚动版每周只用过去 52 周 IC 为正的因子，并滞后一个再平衡周期决策，'
+        '<p class="muted">滚动版每周只用过去一年（252 个交易日）平均 IC 为正的因子，并滞后一个再平衡周期决策，'
         '避免用到未来信息。下面是两个版本的对比。</p>'
         '<div class="grid">'
         '<div class="metric"><div class="label">滚动版年化收益</div><div class="value">' +
@@ -309,9 +310,9 @@ def render_html(results: dict, ic_df: pd.DataFrame, meta: dict,
 
     beats = results.get("beats_benchmark")
     if beats is True:
-        verdict = "样本内跑赢 VOO（仍需样本外验证，不等于未来收益）"
+        verdict = f"样本内跑赢 {BENCHMARK}（仍需样本外验证，不等于未来收益）"
     elif beats is False:
-        verdict = "样本内未跑赢 VOO"
+        verdict = f"样本内未跑赢 {BENCHMARK}"
     else:
         verdict = "基准收益暂不可用，未作对比"
 
@@ -353,7 +354,7 @@ def render_html(results: dict, ic_df: pd.DataFrame, meta: dict,
 <body>
 <div class="page">
   <h1>美股因子周报</h1>
-  <div class="sub">生成时间：{generated} · 股票池 {meta['universe_size']} 只 · 每周再平衡 · 单边成本 {_fmt_pct(COST_PER_SIDE, 2)} · 持有前 {TOP_N} 只</div>
+  <div class="sub">生成时间：{generated} · 股票池 {meta['universe_size']} 只 · 每周再平衡 · 单边成本 {_fmt_pct(COST_PER_SIDE, 2)} · 持有前 {TOP_N} 只 · 买入卖出都计成本</div>
 
   <div class="card">
     <h2>回测结果 vs {html.escape(BENCHMARK)}</h2>
@@ -362,7 +363,7 @@ def render_html(results: dict, ic_df: pd.DataFrame, meta: dict,
       <div class="metric"><div class="label">{html.escape(BENCHMARK)} 年化收益</div><div class="value">{_fmt_pct(results['benchmark_annualized_return'], 2)}</div></div>
       <div class="metric"><div class="label">超额收益</div><div class="value">{_fmt_pct(results['excess_return'], 2)}</div></div>
       <div class="metric"><div class="label">年化波动</div><div class="value">{_fmt_pct(results['annualized_volatility'], 2)}</div></div>
-      <div class="metric"><div class="label">夏普比率</div><div class="value">{_fmt_num(results['sharpe'], 2)}</div></div>
+      <div class="metric"><div class="label">夏普比率（未扣无风险利率）</div><div class="value">{_fmt_num(results['sharpe'], 2)}</div></div>
       <div class="metric"><div class="label">最大回撤</div><div class="value">{_fmt_pct(results['max_drawdown'], 2)}</div></div>
     </div>
     <p class="verdict">{verdict}</p>
@@ -382,7 +383,7 @@ def render_html(results: dict, ic_df: pd.DataFrame, meta: dict,
 
   <div class="card">
     <h2>因子 IC / IR</h2>
-    <p class="muted">IC 为因子与未来一周收益的横截面秩相关，IR 已年化。这里展示的是全样本统计，第一版仅作参考。</p>
+    <p class="muted">IC 为因子与未来一周收益的横截面秩相关，已按因子的设定方向调整：为正代表因子按设定方向有效，为负代表反过来才对。每周只取一个 IC，周与周不重叠，IR 已年化。这里展示的是全样本统计，仅作参考。</p>
     <table>
       <thead><tr><th>因子</th><th>平均 IC</th><th>IC 标准差</th><th>年化 IR</th><th>t 值</th><th>IC 胜率</th><th>周数</th></tr></thead>
       <tbody>{''.join(factor_rows)}</tbody>
@@ -390,7 +391,8 @@ def render_html(results: dict, ic_df: pd.DataFrame, meta: dict,
   </div>
 
   <div class="card">
-    <h2>当前持仓（最新再平衡）</h2>
+    <h2>最近一次计入回测的持仓（{html.escape(results['latest_holdings_date'])}）</h2>
+    <p class="muted">要等未来一周的收益走完才能计入回测，所以会比今天早一到两周。</p>
     <table>
       <thead><tr><th>代码</th><th>综合得分</th></tr></thead>
       <tbody>{''.join(holdings_rows)}</tbody>

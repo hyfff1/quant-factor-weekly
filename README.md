@@ -6,7 +6,7 @@ Weekly factor research on 63 large US stocks. The program downloads five years o
 
 ## Results
 
-Being recalculated. The first version charged too little for trading and had errors in its factor statistics (IC and t-statistics). Corrected results will go here after a rerun on real prices.
+Being recalculated. The first version charged too little for trading and had errors in its factor statistics (IC and t-statistics). The program is fixed, and corrected results will go here after a rerun on real prices.
 
 ## How it works
 
@@ -41,11 +41,13 @@ The HTML report and a JSON summary go to `reports/`. To have the report emailed,
 | `validation.py` | Held-out period and the other checks |
 | `report.py`, `send_email.py` | HTML report and optional email |
 | `run_weekly.py` | Runs everything once |
+| `tests/` | Checks on the statistics: `python -m unittest discover tests` |
 
 ## Limits
 
 - **Survivorship bias:** the 63 stocks are today's large companies, picked by hand. That flatters past returns.
 - **Timing:** scores and trades use the same closing price, which is not possible in practice.
+- **Costs:** 10 bps on each side, so replacing one stock costs 20 bps of its weight. The small weekly trades back to equal weight are not charged.
 - **Data:** Yahoo's free prices can have gaps or be revised later.
 - **Scope:** price factors only. No value or quality factors in the backtest.
 
@@ -59,7 +61,7 @@ For research only. It places no orders and is not investment advice.
 
 ### 结果
 
-正在重算。第一版少扣了交易成本，因子统计（IC 和 t 值）也算错了。程序改好、用真实价格重跑之后，结果会放在这里。
+正在重算。第一版少扣了交易成本，因子统计（IC 和 t 值）也算错了。程序已经改好，用真实价格重跑之后，结果会放在这里。
 
 ### 做法
 
@@ -78,6 +80,7 @@ For research only. It places no orders and is not investment advice.
 
 - **幸存者偏差：** 63 只股票是现在的大公司，手工挑选，会把过去的收益抬高。
 - **时点：** 打分和成交用同一个收盘价，实际做不到。
+- **成本：** 买卖各收 10 个基点，换一只股票共 20 个基点。每周调回等权的小额买卖没有收。
 - **数据：** Yahoo 的免费价格可能有缺失，也可能事后修改。
 - **范围：** 回测只用价格因子，没有价值和质量因子。
 
