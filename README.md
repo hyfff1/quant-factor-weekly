@@ -6,7 +6,29 @@ Weekly factor research on 63 large US stocks. The program downloads five years o
 
 ## Results
 
-Being recalculated. The first version charged too little for trading and had errors in its factor statistics (IC and t-statistics). The program is fixed, and corrected results will go here after a rerun on real prices.
+**None of the five factors holds up, and the portfolio did not beat VOO.** These are the corrected results, run on 25 December 2026. The period is 27 December 2022 to 15 December 2026, 199 weekly rebalances, with 10 bps charged on each buy and each sell.
+
+![Growth of $1: the factor portfolio ends at $1.68 and VOO at $1.90. The shaded area is the last 40% of dates.](docs/backtest-2026-12-25.svg)
+
+| Annualised return after costs | Factor portfolio | VOO |
+| --- | ---: | ---: |
+| Full period | 14.0% | 17.5% |
+| First 60% (to 15 May 2025) | about 11% | about 22% |
+| Last 40% (from 16 May 2025) | 21.8% | 12.8% |
+
+Over the full period the portfolio's Sharpe ratio is 0.84 (risk-free rate not deducted) and its worst fall is 18.1%. The two figures marked "about" are read off the report's chart.
+
+- **Factors:** with five tested at once, |t| has to pass 2.58. The largest is low volatility at -1.84, and it points the wrong way.
+- **The last 40% is not proof of skill.** The first 60% went the other way, and the weekly gap to VOO is not statistically significant in either part.
+- **Picking factors from past IC** did no better: 13.8% a year.
+
+### What was wrong in the first version
+
+The first version had three mistakes. All three are fixed, each has a test in `tests/`, and the backtest was rerun on real prices.
+
+1. **Direction:** the statistics ignored each factor's intended direction, so low volatility looked significant when it was working backwards.
+2. **Overlapping weeks:** t-statistics used a one-week return measured every day, which counted the same week about five times. Now there is one value per week, with no overlap.
+3. **Trading cost:** replacing a stock was charged once. It now pays for the sale and the purchase.
 
 ## How it works
 
@@ -15,7 +37,7 @@ Being recalculated. The first version charged too little for trading and had err
 3. **Portfolio:** each factor is standardised across stocks on the day, the five are averaged with equal weight, and the top 15 are held for five trading days.
 4. **Checks:** a held-out period, factor correlation, trading costs from 0 to 20 bps, and data quality.
 
-**What "held-out" means here:** the last 40% of dates, reported on their own. The factor list, directions and weights are fixed in `config.py`, and nothing is fitted on the first 60%. That list dates from August 2026, when most of the held-out period had already happened, so this tests stability and is not a true forecast.
+**What "held-out" means here:** one out-of-sample split by date, with the last 40% of dates reported separately. The factor list, directions and weights are fixed in `config.py`, and nothing is fitted on the first 60%. That list dates from August 2026, when most of the held-out period had already happened, so this tests stability and is not a true forecast.
 
 ## Install and run
 
@@ -61,7 +83,25 @@ For research only. It places no orders and is not investment advice.
 
 ### 结果
 
-正在重算。第一版少扣了交易成本，因子统计（IC 和 t 值）也算错了。程序已经改好，用真实价格重跑之后，结果会放在这里。
+**五个因子没有一个站得住，组合也没有跑赢 VOO。** 这是改正之后的结果，2026 年 12 月 25 日重跑，时间从 2022 年 12 月 27 日到 2026 年 12 月 15 日，共 199 次每周换股，买卖各收 10 个基点。
+
+| 扣成本后的年化收益 | 因子组合 | VOO |
+| --- | ---: | ---: |
+| 全程 | 14.0% | 17.5% |
+| 前 60%（到 2025 年 5 月 15 日） | 约 11% | 约 22% |
+| 后 40%（从 2025 年 5 月 16 日起） | 21.8% | 12.8% |
+
+全程夏普 0.84（未扣无风险利率），最大回撤 18.1%。写“约”的两个数是从报告的图上读出来的。
+
+- **因子：** 同时检验五个因子，|t| 要超过 2.58 才算显著。最大的是低波动，−1.84，而且方向是反的。
+- **后 40% 领先不能当成绩：** 前 60% 正好相反，两段里和 VOO 的每周差距都不显著。
+- **按过去的 IC 滚动选因子** 也没有更好，年化 13.8%。
+
+第一版有三个错误，都已改正，各有测试（在 `tests/`），并用真实价格重跑过：
+
+1. **方向：** 统计时没有按每个因子的设定方向调整，低波动其实是反着起作用，却显示为显著有效。
+2. **重叠的周：** t 值用的是每天都算一次的未来一周收益，同一周被重复数了大约五次。现在每周只取一个，互不重叠。
+3. **交易成本：** 换一只股票只收了一次费用，现在卖出和买入各收一次。
 
 ### 做法
 
@@ -70,7 +110,7 @@ For research only. It places no orders and is not investment advice.
 3. **组合：** 当天把每个因子在股票之间标准化，五个等权平均，持有前 15 只，五个交易日后再换。
 4. **检查：** 留出后段、因子相关性、0 到 20 个基点的交易成本、数据质量。
 
-**“留出的后段”是什么：** 最后 40% 的日期单独计算。因子、方向和权重都写死在 `config.py`，没有用前 60% 的数据拟合任何东西。这份因子清单写于 2026 年 8 月，当时后段大部分已经发生，所以它检验的是稳定性，不是真正的预测。
+**“留出的后段”是什么：** 按时间切一次的样本外检查，最后 40% 的日期单独计算。因子、方向和权重都写死在 `config.py`，没有用前 60% 的数据拟合任何东西。这份因子清单写于 2026 年 8 月，当时后段大部分已经发生，所以它检验的是稳定性，不是真正的预测。
 
 ### 安装和运行
 
