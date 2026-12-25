@@ -2,22 +2,11 @@
 
 Weekly factor research on 63 large US stocks. The program downloads five years of daily prices, scores every stock on five price factors, backtests an equal-weight portfolio of the top 15 against VOO (an S&P 500 fund), and writes one HTML report.
 
-[See a full report](https://hyfff1.github.io/report/index.html) (in Chinese) · [中文说明](#中文说明)
+[中文说明](#中文说明)
 
-## Results of one run
+## Results
 
-From the run of 29 November 2026, after costs:
-
-![Growth of $1 in the factor portfolio and in VOO, November 2022 to November 2026](docs/backtest-2026-11-29.svg)
-
-| Period | Portfolio, per year | VOO, per year | Max drawdown | Sharpe ratio |
-| --- | --- | --- | --- | --- |
-| Full sample, 29 Nov 2022 to 10 Nov 2026 | 18.62% | 19.25% | -17.65% | 1.17 |
-| Held-out part, from 21 Apr 2025 | 33.39% | 27.53% | -8.66% | 2.03 |
-
-The portfolio fell slightly short of VOO over the full sample and beat it in the held-out part. That part is only 19 months long, which is too short to prove an edge.
-
-**Factor statistics (IC, t-statistics, rolling selection):** being recalculated after a fix, and added here once they are ready.
+Being recalculated. The first version charged too little for trading and had errors in its factor statistics (IC and t-statistics). Corrected results will go here after a rerun on real prices.
 
 ## How it works
 
@@ -57,7 +46,6 @@ The HTML report and a JSON summary go to `reports/`. To have the report emailed,
 
 - **Survivorship bias:** the 63 stocks are today's large companies, picked by hand. That flatters past returns.
 - **Timing:** scores and trades use the same closing price, which is not possible in practice.
-- **Costs:** 10 bps for each stock replaced, covering the sale and the purchase together.
 - **Data:** Yahoo's free prices can have gaps or be revised later.
 - **Scope:** price factors only. No value or quality factors in the backtest.
 
@@ -67,20 +55,11 @@ For research only. It places no orders and is not investment advice.
 
 ## 中文说明
 
-每周跑一次的美股因子研究程序。它下载 63 只美国大盘股五年的日线价格，按五个价格因子给每只股票打分，等权持有得分最高的 15 只，和 VOO（标普 500 基金）比较，最后生成一份 HTML 报告。[看一份完整报告](https://hyfff1.github.io/report/index.html)
+每周跑一次的美股因子研究程序。它下载 63 只美国大盘股五年的日线价格，按五个价格因子给每只股票打分，等权持有得分最高的 15 只，和 VOO（标普 500 基金）比较，最后生成一份 HTML 报告。
 
-### 一次运行的结果
+### 结果
 
-数字来自 2026 年 11 月 29 日的运行，已扣交易成本，走势见上面的图。
-
-| 区间 | 组合年化 | VOO 年化 | 最大回撤 | 夏普比率 |
-| --- | --- | --- | --- | --- |
-| 全样本，2022-11-29 至 2026-11-10 | 18.62% | 19.25% | -17.65% | 1.17 |
-| 留出的后段，从 2025-04-21 起 | 33.39% | 27.53% | -8.66% | 2.03 |
-
-全样本略微跑输 VOO，后段跑赢。后段只有 19 个月，还不足以证明策略有优势。
-
-**因子统计（IC、t 值、滚动选因子）：** 程序修正后正在重算，算好再补上。
+正在重算。第一版少扣了交易成本，因子统计（IC 和 t 值）也算错了。程序改好、用真实价格重跑之后，结果会放在这里。
 
 ### 做法
 
@@ -99,7 +78,6 @@ For research only. It places no orders and is not investment advice.
 
 - **幸存者偏差：** 63 只股票是现在的大公司，手工挑选，会把过去的收益抬高。
 - **时点：** 打分和成交用同一个收盘价，实际做不到。
-- **成本：** 每换一只股票扣 10 个基点，买卖合计。
 - **数据：** Yahoo 的免费价格可能有缺失，也可能事后修改。
 - **范围：** 回测只用价格因子，没有价值和质量因子。
 
